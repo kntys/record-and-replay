@@ -1,0 +1,16 @@
+[package]
+name = "rr-capture"
+version = "0.1.0"
+edition = "2021"
+description = "Record & Replay capture helper: in-process ScreenCaptureKit screenshots for the Python recorder (no per-frame subprocess spawns)."
+
+[dependencies]
+screencapturekit = "0.3"
+core-media-rs = "0.3"
+core-video-rs = "0.3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1"
+libc = "0.2"
+
+[profile.release]
+opt-level = 3

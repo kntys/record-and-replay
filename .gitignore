@@ -1,0 +1,6 @@
+__pycache__/
+*.log
+.DS_Store
+.venv/
+.venv-mcp/
+recorder_state.json

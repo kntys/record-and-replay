@@ -1179,16 +1179,39 @@ class RecorderApp:
                 windows.append(child)
         return windows
 
+    # Our windows are made invisible for a capture by dropping their alpha to
+    # 0, NOT by withdraw/deiconify. On macOS (Tk Aqua) `wm deiconify` orders
+    # the window front and makes it the key window, which activates this app
+    # and takes keyboard focus away from the app being recorded — once per
+    # capture tick, so typing in the recorded app kept being interrupted.
+    # An alpha change only touches the window's opacity: no ordering, no key
+    # window, no app activation. The window also stays mapped, so the
+    # always-on-top panel (timer, stop button) remains usable between grabs.
+
     def hide_windows(self) -> list:
+        """Make our visible windows transparent. Returns [(win, prev_alpha|None)].
+
+        prev_alpha None means the window had to be withdrawn instead (the
+        -alpha attribute was rejected); show_windows undoes each the same way.
+        """
         self._capturing = True
         hidden = []
         for win in self._all_windows():
             try:
-                if win.winfo_exists() and win.state() != "withdrawn":
-                    win.withdraw()
-                    hidden.append(win)
+                if not win.winfo_exists() or win.state() == "withdrawn":
+                    continue
             except tk.TclError:
-                pass
+                continue
+            try:
+                prev = float(win.attributes("-alpha"))
+                win.attributes("-alpha", 0.0)
+                hidden.append((win, prev))
+            except (tk.TclError, ValueError):
+                try:
+                    win.withdraw()
+                    hidden.append((win, None))
+                except tk.TclError:
+                    pass
         try:
             self.root.update_idletasks()
         except tk.TclError:
@@ -1196,13 +1219,19 @@ class RecorderApp:
         return hidden
 
     def show_windows(self, hidden: list) -> None:
-        # Only restore visibility. The -topmost attribute survives
-        # withdraw/deiconify, so it is not re-asserted here: re-asserting it
-        # on every capture churned the window ordering every tick.
-        for win in hidden:
+        # Only restore opacity. Nothing here may lift, focus or deiconify a
+        # window that was hidden via alpha (see the note above hide_windows).
+        # The -topmost attribute is untouched, so it is not re-asserted
+        # either: re-asserting it on every capture churned the window
+        # ordering every tick.
+        for win, prev in hidden:
             try:
-                if win.winfo_exists():
+                if not win.winfo_exists():
+                    continue
+                if prev is None:
                     win.deiconify()
+                else:
+                    win.attributes("-alpha", prev)
             except tk.TclError:
                 pass
         try:
